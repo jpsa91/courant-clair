@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Courant Clair</title>
+<meta name="description" content="Apprendre l'électricité et la plomberie de la maison, en touchant et en réglant.">
+<meta name="theme-color" content="#14140f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Courant Clair">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="app"></main>
+<noscript>Active JavaScript pour utiliser Courant Clair.</noscript>
+<script src="js/engine.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/scene-circuit.js"></script>
+<script src="js/scenes-common.js"></script>
+<script src="js/scenes-elec.js"></script>
+<script src="js/scenes-plomb.js"></script>
+<script src="js/app.js"></script>
+<!-- DONNEES -->
+<script src="data/elec-m1.js"></script>
+<script src="data/elec-m2.js"></script>
+<script src="data/elec-m3.js"></script>
+<script src="data/elec-m4.js"></script>
+<script src="data/elec-m5.js"></script>
+<script src="data/elec-m6.js"></script>
+<script src="data/elec-m7.js"></script>
+<script src="data/elec-m8.js"></script>
+<script src="data/plomb-p1.js"></script>
+<script src="data/plomb-p2.js"></script>
+<script src="data/plomb-p3.js"></script>
+<script src="data/plomb-p4.js"></script>
+<script src="data/plomb-p5.js"></script>
+<!-- /DONNEES -->
+<script>
+CC.start();
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+}
+</script>
+</body>
+</html>
