@@ -35,6 +35,9 @@
      Des points (électrons ou gouttes) suivent un chemin SVG.
      speed en px/s ; négatif = sens inverse ; 0 = arrêt. ac = oscillation. */
   const flows = new Set();
+  const anims = new Set();
+  /* Temps de simulation : pause et ralenti communs à toutes les animations. */
+  const time = { scale: 1, paused: false, t: 0 };
   let raf = 0, last = 0;
   function sample(path) {
     const L = path.getTotalLength();
@@ -89,13 +92,16 @@
     remove() { flows.delete(this); this.g.remove(); }
   }
   function loop(ts) {
-    const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
-    const t = ts / 1000;
+    const raw = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
+    const dt = time.paused ? 0 : raw * time.scale;
+    time.t += dt;
+    const t = time.t;
     for (const f of flows) {
       if (!f.svg.isConnected) { flows.delete(f); continue; }
       f.tick(dt, t);
     }
-    raf = flows.size ? requestAnimationFrame(loop) : 0;
+    for (const fn of anims) fn(dt, t);
+    raf = (flows.size || anims.size) ? requestAnimationFrame(loop) : 0;
     if (!raf) last = 0;
   }
   function start() { if (!raf && !document.hidden) raf = requestAnimationFrame(loop); }
@@ -106,7 +112,9 @@
   const timers = new Set();
   function later(fn, ms) { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; }
   function every(fn, ms) { const id = setInterval(fn, ms); timers.add(-id); return id; }
-  function clearAll() { for (const id of timers) id < 0 ? clearInterval(-id) : clearTimeout(id); timers.clear(); for (const f of flows) f.remove(); }
+  function clearAll() { for (const id of timers) id < 0 ? clearInterval(-id) : clearTimeout(id); timers.clear(); for (const f of flows) f.remove(); anims.clear(); time.paused = false; }
+  /* Fonction appelée à chaque image avec (dt, t) en temps de simulation. */
+  function anim(fn) { anims.add(fn); start(); return () => anims.delete(fn); }
 
   /* ---------- Solveur de circuit (analyse nodale) ----------
      elems : {a, b, R} résistances ; {a, b, V, r} sources (V de a vers b, a = moins).
@@ -151,5 +159,5 @@
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
   window.CC = window.CC || {};
-  Object.assign(window.CC, { el, h, pts, pathD, Flow, solve, fmt, clamp, shuffle, later, every, clearAll, scenes: {} });
+  Object.assign(window.CC, { el, h, pts, pathD, Flow, solve, fmt, clamp, shuffle, later, every, clearAll, anim, time, scenes: {} });
 })();

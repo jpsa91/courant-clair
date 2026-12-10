@@ -40,7 +40,8 @@
   }
 
   /* ---------- Exercices ---------- */
-  const TAGS = { qcm: 'Question', calc: 'Calcul', order: 'Remettre dans l’ordre', match: 'Associer', action: 'Dans l’animation ↑' };
+  const TAGS = { qcm: 'Question', calc: 'Calcul', order: 'Remettre dans l’ordre', match: 'Associer', action: 'Dans l’animation ↑', vf: 'Vrai ou faux', multi: 'Plusieurs réponses', libre: 'Réponse libre', guided: 'Exercice guidé', case: 'Cas de dépannage' };
+  const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ');
   function parseNum(s) { return parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); }
 
   /* opt : { once, onResult(ok), scene } — renvoie une carte d'exercice. */
@@ -54,10 +55,16 @@
       judged = true;
       fb.className = 'feedback ' + (ok ? 'ok' : 'ko');
       fb.textContent = (ok ? '✅ Bravo. ' : '❌ Pas tout à fait. ') + (msg || ex.why || '');
+      if (!ok && (ex.method || ex.rule)) {
+        if (ex.method) fb.append(h('div', { class: 'fb-more' }, h('b', null, 'Méthode : '), ex.method));
+        if (ex.rule) fb.append(h('div', { class: 'fb-more' }, h('b', null, 'Règle : '), ex.rule));
+      }
+      opt.extra && opt.extra(ok, fb);
       if (ok) { okOnce = true; card.classList.add('ok'); }
       opt.onResult && opt.onResult(ok);
     }
     card.append(h('div', { class: 'tag' }, h('span', null, TAGS[ex.t] || ''), opt.badge ? h('span', null, opt.badge) : null), h('div', { class: 'q' }, ex.q));
+    if (ex.svg) card.append(h('div', { class: 'ex-fig', html: `<svg viewBox="${ex.vb || '0 0 200 100'}" role="img" aria-label="Illustration">${ex.svg}</svg>` }));
     const body = h('div');
     card.append(body, fb);
 
@@ -154,6 +161,114 @@
       body.append(h('div', { class: 'small muted' }, 'Touche un élément à gauche, puis son partenaire à droite.'), h('div', { class: 'match' }, L, R));
     }
 
+    if (ex.t === 'vf') {
+      const box = h('div', { class: 'choices two' });
+      [['Vrai', true], ['Faux', false]].forEach(([lab, v], i) => {
+        const b = h('button', { type: 'button', class: 'choice', 'data-i': i }, lab);
+        b.addEventListener('click', () => {
+          if (okOnce || (opt.once && judged)) return;
+          const ok = v === ex.answer;
+          b.classList.add(ok ? 'good' : 'bad');
+          if (ok || opt.once) box.querySelectorAll('button').forEach(x => x.disabled = true);
+          judge(ok);
+          if (!ok && !opt.once) setTimeout(() => { b.classList.remove('bad'); judged = false; }, 900);
+        });
+        box.append(b);
+      });
+      body.append(box);
+    }
+
+    if (ex.t === 'multi') {
+      const box = h('div', { class: 'choices' }), picked = new Set();
+      const go = h('button', { type: 'button', class: 'btn', 'data-validate': '1', style: 'margin-top:8px' }, 'Valider');
+      shuffle(ex.choices.map((c, i) => [c, i])).forEach(([c, i]) => {
+        const b = h('button', { type: 'button', class: 'choice', 'data-i': i, 'aria-pressed': 'false' }, c);
+        b.addEventListener('click', () => {
+          if (okOnce || (opt.once && judged)) return;
+          picked.has(i) ? picked.delete(i) : picked.add(i);
+          b.classList.toggle('sel', picked.has(i)); b.setAttribute('aria-pressed', picked.has(i));
+        });
+        box.append(b);
+      });
+      go.addEventListener('click', () => {
+        if (okOnce || (opt.once && judged)) return;
+        const want = new Set(ex.answers);
+        const ok = picked.size === want.size && [...picked].every(i => want.has(i));
+        const good = ex.answers.map(i => ex.choices[i]).join(' ; ');
+        judge(ok, ok ? ex.why : 'Bonnes réponses : ' + good + '. ' + (ex.why || ''));
+        if (!ok && !opt.once) { judged = false; }
+        if (ok || opt.once) { go.disabled = true; box.querySelectorAll('button').forEach(x => { x.disabled = true; if (want.has(+x.dataset.i)) x.classList.add('good'); }); }
+      });
+      body.append(h('div', { class: 'small muted' }, 'Plusieurs réponses possibles : touche toutes les bonnes, puis Valider.'), box, go);
+    }
+
+    if (ex.t === 'libre') {
+      const ta = h('textarea', { rows: 3, 'aria-label': 'Ta réponse', placeholder: 'Écris ta réponse avec tes mots' });
+      const go = h('button', { type: 'button', class: 'btn', style: 'margin-top:8px' }, 'Vérifier');
+      const self = h('div', { class: 'row', style: 'display:none;margin-top:8px' });
+      go.addEventListener('click', () => {
+        if (okOnce) return;
+        const t = norm(ta.value);
+        if (t.trim().length < 2) { fb.className = 'feedback ko'; fb.textContent = 'Écris d’abord ta réponse.'; return; }
+        const ok = (ex.keys || []).every(g => g.some(k => t.includes(norm(k))));
+        if (ok) { judge(true, 'Réponse attendue : ' + ex.model + ' ' + (ex.why || '')); go.disabled = true; return; }
+        fb.className = 'feedback'; fb.style.background = 'var(--ligne)';
+        fb.textContent = 'Compare avec la réponse attendue : ' + ex.model;
+        self.style.display = '';
+      });
+      self.append(
+        h('button', { type: 'button', class: 'btn sec', 'data-self': 'ok', onclick: () => { self.style.display = 'none'; fb.style.background = ''; judge(true, 'Tu avais l’idée. ' + (ex.why || '')); go.disabled = true; } }, 'J’avais l’idée ✓'),
+        h('button', { type: 'button', class: 'btn sec', 'data-self': 'ko', onclick: () => { self.style.display = 'none'; fb.style.background = ''; judge(false, 'Réponse attendue : ' + ex.model + ' ' + (ex.why || '')); judged = false; } }, 'Je m’étais trompé'));
+      body.append(ta, go, self);
+    }
+
+    if (ex.t === 'guided') {
+      let k = 0;
+      const steps = h('div', { class: 'guided' });
+      const showStep = () => {
+        if (k >= ex.steps.length) { judge(true, ex.why); return; }
+        const s = Object.assign({ t: 'calc' }, ex.steps[k]);
+        const hintBtn = s.hint ? h('button', { type: 'button', class: 'btn sec small-btn', onclick: e => { e.target.replaceWith(h('div', { class: 'hint' }, '💡 ' + s.hint)); } }, '💡 Indice') : null;
+        const c = exercise(s, { idx: 'g' + k, badge: `étape ${k + 1}/${ex.steps.length}`, onResult: ok => { if (ok) { k++; showStep(); } } });
+        c.classList.add('step');
+        if (hintBtn) c.insertBefore(hintBtn, c.querySelector('.feedback'));
+        steps.append(c);
+      };
+      body.append(steps);
+      showStep();
+    }
+
+    if (ex.t === 'case') {
+      if (ex.context) body.append(h('p', { class: 'case-ctx' }, h('b', null, '👤 Client : '), ex.context));
+      if (ex.symptoms) body.append(h('div', null, h('b', null, 'Symptômes'), h('ul', null, ex.symptoms.map(x => h('li', null, x)))));
+      if (ex.obs) {
+        const box = h('div', { class: 'case-obs' });
+        ex.obs.forEach((o, i) => {
+          const b = h('button', { type: 'button', class: 'choice', 'data-obs': i }, '🔍 ' + o[0]);
+          b.addEventListener('click', () => { if (b._open) return; b._open = true; b.after(h('div', { class: 'case-res' }, o[1])); });
+          box.append(b);
+        });
+        body.append(h('div', null, h('b', null, 'Observations et mesures disponibles (touche pour examiner)')), box);
+      }
+      const cause = () => {
+        const c = exercise({ t: 'qcm', q: ex.ask || 'Quelle est la cause la plus cohérente ?', choices: ex.choices, answer: ex.answer, why: ex.why }, {
+          once: opt.once, idx: 'cause', onResult: ok => judge(ok, (ok ? '' : 'Cause : ' + ex.choices[ex.answer] + '. ') + (ex.why || ''))
+        });
+        c.classList.add('step'); c.querySelector('.feedback').remove(); body.append(c);
+      };
+      if (ex.hyp && !opt.once) {
+        const hb = h('div', { class: 'choices' }), pick = new Set();
+        ex.hyp.forEach((x, i) => { const b = h('button', { type: 'button', class: 'choice', 'data-hyp': i }, x[0]); b.addEventListener('click', () => { if (hb._done) return; pick.has(i) ? pick.delete(i) : pick.add(i); b.classList.toggle('sel', pick.has(i)); }); hb.append(b); });
+        const vb = h('button', { type: 'button', class: 'btn sec', 'data-hypok': '1', style: 'margin-top:8px' }, 'Valider mes hypothèses');
+        vb.addEventListener('click', () => {
+          if (hb._done) return; hb._done = true; vb.remove();
+          [...hb.children].forEach((b, i) => { b.classList.remove('sel'); b.classList.add(ex.hyp[i][1] ? 'good' : 'bad'); b.disabled = true; b.append(h('div', { class: 'small muted' }, ex.hyp[i][2] || '')); });
+          cause();
+        });
+        body.append(h('div', { style: 'margin-top:10px' }, h('b', null, 'Quelles hypothèses sont plausibles ?')), hb, vb);
+      } else cause();
+    }
+
     if (ex.t === 'action') {
       const status = h('div', { class: 'small muted' }, 'Agis directement dans l’animation en haut.');
       const go = h('button', { type: 'button', class: 'btn sec', style: 'margin-top:8px' }, 'Vérifier');
@@ -178,6 +293,7 @@
   }
   function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
   CC.go = go;
+  CC.exercise = exercise; CC.topbar = topbar;
 
   function nextLesson(track) {
     const list = [];
@@ -207,6 +323,7 @@
           h('div', { class: 'bar' }, h('i', { style: `width:${s.n ? (100 * s.d / s.n) : 0}%` })),
           h('div', { class: 'badges' }, mods.map(m => h('span', { class: 'badge' + (P.badges[m.id] >= 8 ? ' ok' : '') }, (P.badges[m.id] >= 8 ? '🏅 ' : '') + m.num))));
       }),
+      CC.capCard ? CC.capCard() : null,
       h('div', { class: 'row' },
         h('button', { class: 'btn noir', onclick: () => go('#/rev') }, `🔁 Révisions (${fails})`),
         h('button', { class: 'btn sec', onclick: () => showWarning(true) }, '⚠️ Sécurité')),
@@ -354,6 +471,7 @@
     else if (parts[0] === 'l') view = lessonPage(parts[1], parts[2]);
     else if (parts[0] === 'exam') view = examPage(parts[1]);
     else if (parts[0] === 'rev') view = revPage();
+    else if (parts[0] === 'cap' && CC.capRender) view = CC.capRender(parts.slice(1));
     else view = home();
     app.innerHTML = '';
     app.append(...view);

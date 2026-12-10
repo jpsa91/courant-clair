@@ -1,5 +1,5 @@
 /* Courant Clair — fonctionne hors connexion. Généré par tests/make-sw.js */
-const CACHE = 'courant-clair-1c2f61c52a';
+const CACHE = 'courant-clair-fed8978dcc';
 const FILES = [
   "./",
   "index.html",
@@ -16,6 +16,15 @@ const FILES = [
   "js/scenes-elec.js",
   "js/scenes-plomb.js",
   "js/app.js",
+  "js/cap/gen.js",
+  "js/cap/cap.js",
+  "js/cap/scenes-cap1.js",
+  "js/cap/scenes-cap2.js",
+  "js/cap/scenes-cap3.js",
+  "js/cap/scenes-cap4.js",
+  "js/cap/scenes-cap5.js",
+  "js/cap/scenes-cap6.js",
+  "js/cap/scenes-house.js",
   "data/elec-m1.js",
   "data/elec-m2.js",
   "data/elec-m3.js",
@@ -28,7 +37,36 @@ const FILES = [
   "data/plomb-p2.js",
   "data/plomb-p3.js",
   "data/plomb-p4.js",
-  "data/plomb-p5.js"
+  "data/plomb-p5.js",
+  "data/cap/referentiel.js",
+  "data/cap/catalogue.js",
+  "data/cap/cas.js",
+  "data/cap/m01.js",
+  "data/cap/m02.js",
+  "data/cap/m03.js",
+  "data/cap/m04.js",
+  "data/cap/m05.js",
+  "data/cap/m06.js",
+  "data/cap/m07.js",
+  "data/cap/m08.js",
+  "data/cap/m09.js",
+  "data/cap/m10.js",
+  "data/cap/m11.js",
+  "data/cap/m12.js",
+  "data/cap/m13.js",
+  "data/cap/m14.js",
+  "data/cap/m15.js",
+  "data/cap/m16.js",
+  "data/cap/m17.js",
+  "data/cap/m18.js",
+  "data/cap/m19.js",
+  "data/cap/m20.js",
+  "data/cap/m21-23.js",
+  "data/cap/m24.js",
+  "data/cap/banque1.js",
+  "data/cap/banque2.js",
+  "data/cap/labs.js",
+  "data/cap/glossaire.js"
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

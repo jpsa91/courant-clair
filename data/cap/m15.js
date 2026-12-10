@@ -1,0 +1,100 @@
+/* CAP — Module 15 : Mise en service */
+(function () {
+  const L = (id, title, o) => Object.assign({ id, title, dur: 15 }, o);
+  const SALLE = `<rect x="10" y="10" width="340" height="200" rx="8" fill="var(--carte)" stroke="var(--scene-trait)" stroke-width="2"/>
+    <rect x="30" y="40" width="70" height="90" rx="6" fill="#e9e6dc" stroke="#14140f"/><text x="65" y="34" text-anchor="middle" class="sv-text small">Tableau</text>
+    <rect x="40" y="55" width="16" height="26" fill="#fff" stroke="#14140f"/><rect x="60" y="55" width="16" height="26" fill="#fff" stroke="#14140f"/><rect x="80" y="55" width="16" height="26" fill="#ddd" stroke="#14140f" stroke-dasharray="3 2"/>
+    <text x="65" y="102" text-anchor="middle" style="font:8px sans-serif">pas d’étiquettes</text>
+    <rect x="150" y="60" width="40" height="40" rx="6" fill="#fff" stroke="#14140f"/><circle cx="163" cy="80" r="3"/><circle cx="177" cy="80" r="3"/><path d="M190 70 l14 -10" stroke="#e5372c" stroke-width="2"/><text x="170" y="118" text-anchor="middle" class="sv-text small">Prise : plastron fendu</text>
+    <rect x="250" y="50" width="70" height="50" rx="6" fill="#fff" stroke="#14140f"/><text x="285" y="80" text-anchor="middle" style="font:8px sans-serif">Boîte fermée</text>
+    <rect x="150" y="150" width="40" height="40" rx="6" fill="#fff" stroke="#14140f"/><path d="M160 190 q6 14 18 6" stroke="#c8743a" stroke-width="3" fill="none"/><text x="170" y="206" text-anchor="middle" class="sv-text small">Cuivre apparent</text>
+    <rect x="250" y="150" width="70" height="40" rx="6" fill="#fff" stroke="#14140f"/><text x="285" y="174" text-anchor="middle" style="font:8px sans-serif">Interrupteur OK</text>`;
+  CC.CAP.addModule({
+    id: 'cap15', num: '15', title: 'Mise en service', ep: 'EP2 — Mise en service d’une installation',
+    desc: 'Analyse préalable, lecture des documents, contrôles visuels, essais, interprétation, anomalies, validation du fonctionnement, documentation, communication au client.',
+    lessons: [
+      L('analyse', 'Analyse préalable et documents', { dur: 10, comp: ['C1', 'C7'], know: ['dossiers', 'normes'],
+        obj: 'Préparer une mise en service à partir du dossier.',
+        intro: 'Mettre en service, ce n’est pas « remettre le courant » : c’est vérifier, essayer, prouver que tout est conforme.',
+        steps: ['Lire le <b>dossier</b> : cahier des charges, schémas, plans, notices des équipements, réglages attendus.', 'Identifier ce qui doit être <b>contrôlé</b> (visuel), <b>mesuré</b>, <b>essayé</b>, <b>réglé</b>.', 'Préparer les instruments (VAT, multimètre, contrôleur d’installation) et les fiches d’autocontrôle.', 'Identifier les risques et l’habilitation nécessaire ; les réglages se font sous la responsabilité d’un personnel de qualification supérieure (référentiel, C4).'],
+        exemple: 'Mise en service d’un tableau de garage : schéma, liste des circuits, notice du détecteur, fiche d’autocontrôle.',
+        pro: 'L’épreuve EP2 évalue C4 (contrôler), C5 (valider) et C7 (outils numériques).',
+        erreurs: ['Commencer les essais sans avoir lu la notice des équipements.'],
+        guided: { q: 'Prépare la mise en service.', steps: [{ t: 'qcm', q: 'Quel document décrit le fonctionnement attendu ?', choices: ['Le cahier des charges', 'La facture', 'Le bon de livraison'], answer: 0, hint: 'C’est la référence du client.' }, { t: 'qcm', q: 'Qui supervise les réglages selon le référentiel ?', choices: ['Le client', 'Un personnel de qualification supérieure', 'Personne'], answer: 1, hint: 'Critère de C4.' }], why: 'Dossier d’abord, et réglages sous responsabilité qualifiée.' },
+        ex: [{ t: 'order', q: 'Ordre de préparation.', items: ['Lire le dossier et le cahier des charges', 'Lister contrôles, mesures, essais', 'Préparer instruments et fiches', 'Identifier risques et habilitations'], why: 'Comprendre avant d’agir.' }, { t: 'multi', q: 'Que faut-il avoir avant une mise en service ?', choices: ['Schémas', 'Notices des équipements', 'Fiches d’autocontrôle', 'Le code d’accès bancaire du client'], answers: [0, 1, 2], why: 'Jamais de données personnelles inutiles.' }, { t: 'qcm', q: 'Les compétences évaluées à l’EP2 sont…', choices: ['C1, C2, C3, C8', 'C4, C5, C7', 'C6, C9'], answer: 1, why: 'EP2 : contrôler, valider, outils numériques.' }],
+        retenir: 'Dossier → liste des contrôles/essais → instruments et fiches → risques.',
+        memo: ['EP2 : C4, C5, C7.'], cards: [['Compétences de l’EP2 ?', 'C4, C5, C7.']],
+        src: ['ref-annexes', 'ccf-tunnel'], maitrise: ['Je prépare une mise en service.'] }),
+      L('visuel', 'Les contrôles visuels', { comp: ['C4'], know: ['normes', 'qualite'], prereq: ['cap15/analyse'],
+        obj: 'Repérer à l’œil les défauts avant toute mise sous tension.',
+        intro: 'Avant les instruments, les yeux : un plastron fendu ou du cuivre apparent se voient sans rien mesurer.',
+        scene: { type: 'spot', svg: SALLE, tip: 'Touche les défauts visibles. Il y en a 3.',
+          spots: [{ id: 'etiq', x: 65, y: 85, r: 34, bad: true, info: 'tableau sans repérage des circuits.' }, { id: 'prise', x: 170, y: 80, r: 26, bad: true, info: 'plastron de prise fendu : risque de contact direct.' }, { id: 'cuivre', x: 170, y: 175, r: 26, bad: true, info: 'cuivre apparent hors de la borne.' }, { id: 'boite', x: 285, y: 75, r: 30, bad: false, info: 'boîte fermée, couvercle en place.' }, { id: 'inter', x: 285, y: 170, r: 30, bad: false, info: 'interrupteur correctement posé.' }] },
+        steps: ['Matériels conformes et adaptés au lieu (IP, IK, classe).', 'Repérage des circuits, étiquettes, schéma présent.', 'Absence de parties actives accessibles : plastrons, obturateurs, couvercles.', 'Sections, couleurs, serrages, cheminement et fixation des canalisations.', 'Propreté du chantier et tri des déchets (C2, C3).'],
+        exemple: 'Fiche d’autocontrôle visuel : une ligne par point, coché conforme / non conforme / sans objet.',
+        pro: 'Le contrôle visuel se fait <b>hors tension</b>, avant les essais.',
+        erreurs: ['Sauter le visuel pour gagner du temps.'],
+        ex: [{ t: 'action', q: 'Trouve les 3 défauts visibles.', check: s => s.all && !s.wrong.length, hint: 'Étiquettes, plastron, cuivre.', sol: [['tap', 'etiq'], ['tap', 'prise'], ['tap', 'cuivre']], why: 'Trois défauts à corriger avant la mise sous tension.' }, { t: 'multi', q: 'Coche les points du contrôle visuel.', choices: ['Repérage des circuits', 'Absence de parties actives accessibles', 'Couleurs des conducteurs', 'Mesure de la résistance de terre'], answers: [0, 1, 2], why: 'La résistance de terre est une mesure, pas un contrôle visuel.' }, { t: 'vf', q: 'Le contrôle visuel se fait sous tension.', answer: false, why: 'Hors tension, avant les essais.' }],
+        retenir: 'Visuel hors tension : matériel adapté, repérage, protection contre les contacts, sections et serrages.',
+        memo: ['Avant toute mesure.'], cards: [['Quand fait-on le contrôle visuel ?', 'Hors tension, avant les essais.']],
+        src: ['se-guide', 'ref-cap'], maitrise: ['Je fais un contrôle visuel complet.'] }),
+      L('essais', 'Les essais : dans quel ordre et pourquoi', { comp: ['C4', 'C5'], know: ['mesure', 'normes'], prereq: ['cap15/visuel', 'cap14/isolement'],
+        obj: 'Comprendre l’ordre des essais de mise en service.',
+        intro: 'On ne teste pas un différentiel avant d’avoir vérifié que la terre existe : l’ordre des essais a une logique.',
+        scene: { type: 'checklist', tip: 'Réalise les essais dans l’ordre logique.', items: [
+          { id: 'pe', label: '1. Continuité des conducteurs de protection', res: '0,4 Ω ✓', info: 'chaque prise et point lumineux relié à la terre.' },
+          { id: 'iso', label: '2. Résistance d’isolement (hors tension)', res: '> 200 MΩ ✓', info: 'aucun défaut entre actifs et terre.' },
+          { id: 'terre', label: '3. Résistance de la prise de terre', res: '38 Ω ✓', info: 'compatible avec le différentiel de branchement.' },
+          { id: 'tension', label: '4. Mise sous tension, polarité, tension', res: '231 V ✓', info: 'phase au bon endroit, tension correcte.' },
+          { id: 'diff', label: '5. Test des différentiels', res: 'Déclenche ✓', info: 'bouton T et, si besoin, test au contrôleur.' },
+          { id: 'fonct', label: '6. Essais fonctionnels', res: 'OK ✓', info: 'chaque commande fait ce que prévoit le cahier des charges.' }] },
+        steps: ['D’abord les essais <b>hors tension</b> : continuité des conducteurs de protection, puis isolement.', 'Ensuite la <b>terre</b> : sa valeur conditionne l’efficacité des différentiels.', 'Puis <b>sous tension</b> : tension, polarité, test des différentiels.', 'Enfin les <b>essais fonctionnels</b> : chaque circuit, chaque commande, chaque automatisme.', 'Chaque résultat est noté dans la fiche d’autocontrôle.'],
+        exemple: 'Isolement à 0,2 MΩ sur le circuit extérieur : on s’arrête, on corrige, on recommence avant de mettre sous tension.',
+        pro: 'Mesures et essais réels : instruments adaptés, habilitation et encadrement.',
+        erreurs: ['Mettre sous tension avant l’isolement.'],
+        prat: 'Les essais réels se pratiquent sur installation pédagogique, encadrés.',
+        ex: [{ t: 'action', q: 'Réalise les 6 essais dans l’ordre.', check: s => s.all && s.order, hint: 'Du hors tension vers le sous tension.', sol: [['tap', 'pe'], ['tap', 'iso'], ['tap', 'terre'], ['tap', 'tension'], ['tap', 'diff'], ['tap', 'fonct']], why: 'Hors tension d’abord, puis sous tension, puis fonctionnel.' }, { t: 'qcm', q: 'Pourquoi l’isolement avant la mise sous tension ?', choices: ['C’est plus rapide', 'Pour ne pas mettre sous tension un circuit en défaut', 'Parce que le contrôleur l’impose'], answer: 1, why: 'Sécurité des personnes et du matériel.' }, { t: 'order', q: 'Remets les essais dans l’ordre.', items: ['Continuité du PE', 'Isolement', 'Résistance de terre', 'Test des différentiels', 'Essais fonctionnels'], why: 'Logique de sécurité.' }],
+        retenir: 'PE → isolement → terre → sous tension (tension, différentiels) → fonctionnel.',
+        memo: ['Tout résultat noté.'], cards: [['Premier essai de mise en service ?', 'La continuité des conducteurs de protection.']],
+        src: ['se-guide', 'ref-cap'], maitrise: ['Je justifie l’ordre des essais.'] }),
+      L('interpretation', 'Interpréter les résultats et identifier les anomalies', { comp: ['C4', 'C5'], know: ['mesure', 'normes'], prereq: ['cap15/essais'],
+        obj: 'Comparer des résultats à des références et décider.',
+        intro: 'Un chiffre seul ne dit rien : il faut le comparer à une valeur attendue.',
+        steps: ['Continuité du PE : valeur faible attendue ; une valeur élevée = connexion manquante ou desserrée.', 'Isolement : valeur élevée attendue (au-dessus du minimum de la norme).', 'Terre : compatible avec la sensibilité du différentiel de tête (R ≤ 50 ÷ IΔn).', 'Différentiel : doit déclencher au test ; sinon, à remplacer.', 'Toute anomalie est consignée, corrigée, puis l’essai est refait (levée de réserve).'],
+        exemple: 'Terre à 180 Ω avec AGCP 500 mA : 50 ÷ 0,5 = 100 Ω max → non conforme, améliorer la prise de terre.',
+        pro: 'Expliquer le résultat à la hiérarchie (C8) et au client (C9) avec des mots simples.',
+        erreurs: ['Recopier une valeur sans la comparer.'],
+        ex: [{ t: 'calc', q: 'AGCP 500 mA. Résistance de terre maximale (R ≤ 50 ÷ IΔn) ?', answer: 100, unit: 'Ω', why: '50 ÷ 0,5 = 100 Ω.' }, { t: 'qcm', q: 'Terre mesurée : 180 Ω, avec AGCP 500 mA. Conclusion ?', choices: ['Conforme', 'Non conforme : améliorer la prise de terre', 'Mesure inutile'], answer: 1, why: '180 > 100 Ω.' }, { t: 'qcm', q: 'Le bouton T d’un différentiel ne le fait pas déclencher. Que faire ?', choices: ['Rien', 'Le remplacer', 'Le shunter'], answer: 1, why: 'Il ne protège plus.' }, { t: 'libre', q: 'Rédige l’anomalie : continuité du PE de la prise du salon : OL.', keys: [['prise', 'salon'], ['terre', 'pe', 'protection'], ['coup', 'raccord', 'absent', 'non conforme', 'ol']], model: 'Prise du salon : conducteur de protection non continu (OL). Connexion de terre absente ou coupée : à reprendre avant mise en service.', why: 'Localisation, constat, action.' }],
+        retenir: 'Résultat → comparaison à la référence → décision → correction → nouvel essai.',
+        memo: ['R terre ≤ 50 / IΔn.'], cards: [['R max avec un AGCP 500 mA ?', '100 Ω.']],
+        src: ['se-guide'], maitrise: ['J’interprète 5 résultats.'] }),
+      L('validation', 'Valider le fonctionnement', { dur: 10, comp: ['C5', 'C9'], know: ['qualite', 'gestion'], prereq: ['cap15/interpretation'],
+        obj: 'Vérifier que l’installation répond au cahier des charges, y compris l’efficacité énergétique.',
+        intro: 'Tout est conforme… mais l’éclairage du garage s’allume-t-il bien avec le détecteur, à la bonne durée ?',
+        scene: { type: 'checklist', tip: 'Valide chaque fonction prévue par le cahier des charges.', items: [
+          { id: 'ecl', label: 'Éclairage garage par détecteur (2 min)', res: '2 min ✓', info: 'temporisation conforme au cahier des charges.' },
+          { id: 'prises', label: 'Prises du garage alimentées', res: '230 V ✓' },
+          { id: 'porte', label: 'Porte motorisée : montée/descente/arrêt', res: 'OK ✓' },
+          { id: 'eco', label: 'Seuil de luminosité du détecteur réglé', res: '50 lux ✓', info: 'efficacité énergétique : pas d’allumage en plein jour.' }] },
+        steps: ['Reprendre le <b>cahier des charges</b> point par point.', 'Vérifier chaque fonction : commandes, automatismes, temporisations, réglages.', 'Vérifier les exigences d’<b>efficacité énergétique</b> (réglages, programmation).', 'Noter les écarts ; corriger ; refaire l’essai (levée de réserve).'],
+        exemple: 'Détecteur réglé à 10 min au lieu de 2 min : écart au cahier des charges, réglage corrigé.',
+        pro: 'Critère officiel de C5 : « le fonctionnement est conforme aux spécifications du cahier des charges (y compris efficacité énergétique) ».',
+        erreurs: ['Valider sans le cahier des charges sous les yeux.'],
+        ex: [{ t: 'action', q: 'Valide les 4 fonctions.', check: s => s.all, hint: 'Touche chaque ligne.', sol: [['tap', 'ecl'], ['tap', 'prises'], ['tap', 'porte'], ['tap', 'eco']], why: 'Toutes conformes.' }, { t: 'qcm', q: 'Un réglage différent du cahier des charges, c’est…', choices: ['acceptable', 'un écart à corriger', 'un détail sans importance'], answer: 1, why: 'Le cahier des charges est la référence.' }, { t: 'qcm', q: 'Exemple d’exigence d’efficacité énergétique à valider ?', choices: ['Couleur des plastrons', 'Seuil de luminosité et temporisation d’un détecteur', 'Marque du tableau'], answer: 1, why: 'Éviter les consommations inutiles.' }],
+        retenir: 'Valider = conformité au cahier des charges, efficacité énergétique comprise.',
+        memo: ['Écart → correction → nouvel essai.'], cards: [['Référence de la validation ?', 'Le cahier des charges.']],
+        src: ['ref-cap'], maitrise: ['Je valide une installation point par point.'] }),
+      L('documentation', 'Documentation et communication au client', { dur: 10, comp: ['C5', 'C8', 'C9'], know: ['communication', 'qualite'], prereq: ['cap15/validation'],
+        obj: 'Remettre les documents et expliquer l’installation au client.',
+        intro: 'Le client doit savoir où couper, quoi réarmer, comment utiliser. Et toi, tu dois pouvoir prouver ce que tu as fait.',
+        steps: ['Compléter les <b>fiches d’autocontrôle</b> (mesures, essais, réglages).', 'Remettre au client : schéma et repérage, notices, réglages effectués, consignes d’usage.', 'Expliquer simplement : coupure générale, différentiels (test mensuel conseillé), réarmement, équipements particuliers.', 'Rendre compte à la hiérarchie : fin d’opération, réserves éventuelles (C8).'],
+        exemple: '« Si ce différentiel saute, débranchez les appareils de la salle de bains et réarmez ; s’il ressaute, appelez-nous. »',
+        pro: 'Critère de C9 : « les usages et le fonctionnement de l’installation sont maîtrisés par le client ».',
+        erreurs: ['Parler en jargon au client.'],
+        ex: [{ t: 'multi', q: 'Que remettre au client ?', choices: ['Schéma et repérage', 'Notices', 'Réglages effectués', 'Les chutes de câble'], answers: [0, 1, 2], why: 'Les déchets sont triés et évacués, pas remis !' }, { t: 'libre', q: 'Explique au client, en une phrase, à quoi sert le bouton T du différentiel.', keys: [['test', 'tester', 'verif'], ['differentiel', 'protection', 'coupe', 'declench']], model: 'C’est un bouton de test : en appuyant dessus une fois par mois, vous vérifiez que le différentiel coupe bien le courant en cas de fuite ; il suffit ensuite de le relever.', why: 'Simple, concret, avec l’action à faire.' }, { t: 'order', q: 'Fin de chantier : remets dans l’ordre.', items: ['Compléter les fiches d’autocontrôle', 'Ranger et trier les déchets', 'Expliquer l’installation au client', 'Rendre compte à la hiérarchie'], why: 'Prouver, nettoyer, transmettre, rendre compte.' }],
+        retenir: 'Fiches complétées, dossier remis, explications simples, compte rendu.',
+        memo: ['Pas de jargon avec le client.'], cards: [['Fréquence conseillée du test des différentiels ?', 'Environ une fois par mois (bouton T).']],
+        src: ['ref-cap'], maitrise: ['J’explique une installation à un client non technicien.'] })
+    ]
+  });
+})();
