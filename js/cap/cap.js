@@ -5,14 +5,20 @@
 
   /* ---------- Registres de contenus ---------- */
   const CAP = CC.CAP = { mods: [], labs: [], sims: {}, cat: [], glo: [], src: {}, comp: {}, exams: [], house: null, cases: [], bank: {} };
-  CAP.addModule = m => { CAP.mods.push(m); };
-  CAP.addLab = l => CAP.labs.push(l);
-  CAP.addSim = (id, s) => { CAP.sims[id] = s; };
-  CAP.addCat = list => CAP.cat.push(...list);
-  CAP.addGlo = list => CAP.glo.push(...list);
-  CAP.addSrc = o => Object.assign(CAP.src, o);
-  CAP.addExam = e => CAP.exams.push(e);
-  CAP.addCases = list => CAP.cases.push(...list);
+  /* CAP.scope : formation à laquelle se rattachent les contenus en cours de chargement. */
+  CAP.scope = 'elec';
+  const tag = x => { x.course = x.course || CAP.scope; return x; };
+  CAP.addModule = m => { CAP.mods.push(tag(m)); };
+  CAP.addLab = l => CAP.labs.push(tag(l));
+  CAP.addSim = (id, s) => { CAP.sims[id] = tag(s); };
+  CAP.addCat = list => CAP.cat.push(...list.map(tag));
+  CAP.addGlo = list => CAP.glo.push(...list.map(tag));
+  CAP.addSrc = o => { Object.values(o).forEach(tag); Object.assign(CAP.src, o); };
+  CAP.addExam = e => CAP.exams.push(tag(e));
+  CAP.addCases = list => CAP.cases.push(...list.map(tag));
+  /* Plusieurs formations : chaque module porte un champ course (défaut : elec). */
+  CAP.courses = {};
+  CAP.addCourse = (id, o) => { CAP.courses[id] = Object.assign({ id }, o); };
   CAP.addBank = (mid, list) => { CAP.bank[mid] = (CAP.bank[mid] || []).concat(list); };
 
   const LEVELS = [
@@ -31,6 +37,7 @@
     P.errors = P.errors || [];
   }
   load();
+  let cur = P.course || 'elec'; // formation affichée
   function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* stockage plein */ } }
   CAP.progress = () => P;
   const today = () => new Date().toISOString().slice(0, 10);
@@ -39,19 +46,20 @@
   const findMod = id => CAP.mods.find(m => m.id === id);
   const lkey = (m, l) => m.id + '/' + l.id;
   function oldLesson(ref) { // « elec-m1/ohm » → leçon de la partie Électricité
-    const [mid, lid] = ref.split('/'); const m = (CC.modules || []).find(x => x.id === mid);
-    const l = m && m.lessons.find(x => x.id === lid); return l ? { m, l, i: m.lessons.indexOf(l) } : null;
+    const cap = ref.startsWith('cap:'); if (cap) ref = ref.slice(4);
+    const [mid, lid] = ref.split('/'); const m = (cap ? CAP.mods : CC.modules || []).find(x => x.id === mid);
+    const l = m && m.lessons.find(x => x.id === lid); return l ? { m, l, i: m.lessons.indexOf(l), cap } : null;
   }
   function sceneOf(l) {
-    if (l.scene && l.scene.reuse) { const o = oldLesson(l.scene.reuse); return o ? o.l.scene : null; }
+    if (l.scene && l.scene.reuse) { const o = oldLesson(l.scene.reuse); return !o ? null : o.cap ? sceneOf(o.l) : o.l.scene; }
     if (l.scene) return l.scene;
-    if (l.reuse) { const o = oldLesson(l.reuse); return o ? o.l.scene : null; }
+    if (l.reuse) { const o = oldLesson(l.reuse); return !o ? null : o.cap ? sceneOf(o.l) : o.l.scene; }
     return null;
   }
   /* Exercice concret : référence à l'ancien contenu, générateur, ou objet direct. */
   function realEx(ex) {
     if (!ex) return null;
-    if (ex.reuse) { const [ref, i] = ex.reuse.split('#'); const o = oldLesson(ref); return o ? o.l.ex[+i] : null; }
+    if (ex.reuse) { const [ref, i] = ex.reuse.split('#'); const o = oldLesson(ref); return !o ? null : o.cap ? realEx(o.l.ex[+i]) : o.l.ex[+i]; }
     if (ex.gen) { const g = CC.gen(ex.gen); return g ? Object.assign(g, ex.q ? { q: ex.q } : {}) : null; }
     return ex;
   }
@@ -91,7 +99,13 @@
     r.last = now; save();
   }
   CAP.srs = srs;
-  const dueKeys = () => Object.keys(P.srs).filter(k => P.srs[k].due <= Date.now() && byKey(k));
+  function keyHere(k) {
+    const [kind, id] = k.split('/');
+    if (kind === 'case') return mine(CAP.cases.find(x => x.id === id));
+    if (kind === 'exam') return mine(CAP.exams.find(x => x.id === id));
+    const m = findMod(id); return !!m && mine(m) && !!byKey(k);
+  }
+  const dueKeys = () => Object.keys(P.srs).filter(k => P.srs[k].due <= Date.now() && keyHere(k));
 
   /* ---------- Niveaux ---------- */
   function level(m, l) {
@@ -107,7 +121,14 @@
     let s = 0, d = 0; m.lessons.forEach(l => { const lv = level(m, l); s += LEVELS[lv].s; if (lv >= 3) d++; });
     return { pct: m.lessons.length ? s / m.lessons.length : 0, done: d, n: m.lessons.length };
   }
-  function allLessons() { const o = []; CAP.mods.forEach(m => m.lessons.forEach((l, i) => o.push({ m, l, i }))); return o; }
+  const courseOf = m => (m && m.course) || 'elec';
+  const mine = x => ((x && x.course) || 'elec') === cur;
+  const cmods = () => CAP.mods.filter(m => courseOf(m) === cur);
+  const course = () => CAP.courses[cur] || { title: 'Formation', icon: '🎓' };
+  const compOf = () => course().comp || {};
+  function setCourse(c) { if (CAP.courses[c]) { cur = c; P.course = c; save(); } }
+  CAP.setCourse = setCourse; CAP.curCourse = () => cur;
+  function allLessons() { const o = []; cmods().forEach(m => m.lessons.forEach((l, i) => o.push({ m, l, i }))); return o; }
   function globalStats() {
     const all = allLessons(); let s = 0, d = 0;
     all.forEach(({ m, l }) => { const lv = level(m, l); s += LEVELS[lv].s; if (lv >= 3) d++; });
@@ -199,10 +220,12 @@
     const rec = due ? { t: `🔁 Révision du jour : ${due} question${due > 1 ? 's' : ''}`, href: '#/cap/rev/jour' }
       : nx ? { t: '▶ ' + nx.l.title, href: `#/cap/l/${nx.m.id}/${nx.i}` } : { t: '🏆 Tout est validé : examen blanc', href: '#/cap/exams' };
     const tile = (ic, t, href, sub) => h('a', { class: 'tile', href }, h('span', { class: 'ti' }, ic), h('span', null, h('b', null, t), sub ? h('span', { class: 'muted small' }, sub) : null));
-    return [top('Formation CAP Électricien', '#/'), wrap(
+    const C = course(), hasComp = Object.keys(compOf()).length > 0;
+    return [top(C.title, '#/'), wrap(
       h('div', { class: 'hero cap' },
-        h('h2', null, 'Formation CAP Électricien'),
-        h('p', null, `${CAP.mods.length} modules · ${g.n} leçons · ${g.done} comprises`),
+        h('h2', null, C.icon + ' ' + C.title),
+        C.sub ? h('p', { class: 'small', style: 'color:#d8d4c4' }, C.sub) : null,
+        h('p', null, `${cmods().length} modules · ${g.n} leçons · ${g.done} comprises`),
         bar(g.pct),
         h('div', { class: 'small', style: 'margin:8px 0 4px;color:#d8d4c4' }, 'Activité recommandée aujourd’hui'),
         h('a', { class: 'btn', href: rec.href, 'data-reco': '1' }, rec.t)),
@@ -213,12 +236,12 @@
         h('div', null, h('b', null, String(due)), h('span', null, 'à réviser')),
         h('div', null, h('b', null, minutes(weekTime())), h('span', null, 'cette semaine'))),
       h('div', { class: 'tiles' },
-        tile('🗺️', 'Parcours', '#/cap/parcours', 'les 24 modules'),
-        tile('🎯', 'Compétences', '#/cap/comp', 'C1 à C9 du référentiel'),
-        tile('🧪', 'Laboratoires', '#/cap/labs', 'simulateurs libres'),
-        tile('🏠', 'Maison virtuelle', '#/cap/maison'),
-        tile('🔧', 'Diagnostic', '#/cap/diag', 'pannes fictives'),
-        tile('📦', 'Catalogue', '#/cap/cat', 'matériel'),
+        tile('🗺️', 'Parcours', '#/cap/parcours', `les ${cmods().length} modules`),
+        hasComp ? tile('🎯', 'Compétences', '#/cap/comp', C.compSub || 'du référentiel') : null,
+        CAP.labs.some(mine) ? tile('🧪', 'Laboratoires', '#/cap/labs', 'simulateurs libres') : null,
+        C.house ? tile('🏠', 'Maison virtuelle', '#/cap/maison') : null,
+        CAP.cases.some(mine) ? tile('🔧', 'Diagnostic', '#/cap/diag', C.diagSub || 'pannes fictives') : null,
+        CAP.cat.some(mine) ? tile('📦', 'Catalogue', '#/cap/cat', 'matériel') : null,
         tile('🔁', 'Révisions', '#/cap/rev'),
         tile('🃏', 'Flashcards', '#/cap/cards'),
         tile('📝', 'Examens blancs', '#/cap/exams'),
@@ -226,13 +249,14 @@
         tile('🔎', 'Recherche', '#/cap/search'),
         tile('❗', 'Mes erreurs', '#/cap/err'),
         tile('📚', 'Documentation', '#/cap/docs'),
-        tile('🧭', 'Couverture', '#/cap/couverture', 'référentiel ↔ contenus'),
+        hasComp ? tile('🧭', 'Couverture', '#/cap/couverture', 'référentiel ↔ contenus') : null,
+        tile('🎓', 'Autres formations', '#/cap/formations'),
         tile('💾', 'Sauvegarde', '#/cap/save')),
-      h('p', { class: 'muted small', style: 'text-align:center' }, 'Outil d’apprentissage théorique et de simulation. Ne délivre ni diplôme ni habilitation. Toute manipulation réelle demande une formation pratique encadrée.'))];
+      h('p', { class: 'muted small', style: 'text-align:center' }, C.note || 'Outil d’apprentissage théorique et de simulation. Ne délivre ni diplôme ni habilitation. Toute manipulation réelle demande une formation pratique encadrée.'))];
   }
 
   function parcours() {
-    return [top('Parcours CAP', '#/cap'), wrap(CAP.mods.map(m => {
+    return [top('Parcours · ' + course().title, '#/cap'), wrap(cmods().map(m => {
       const s = modStats(m);
       return h('a', { class: 'card modcard', href: '#/cap/m/' + m.id, 'data-mod': m.id },
         h('div', { class: 'mod-head' }, h('span', { class: 'num' }, m.num), h('h3', null, m.title), h('span', { class: 'muted small' }, `${s.done}/${s.n}`)),
@@ -243,6 +267,7 @@
 
   function modPage(mid) {
     const m = findMod(mid); if (!m) return dash();
+    setCourse(courseOf(m));
     return [top(`Module ${m.num}`, '#/cap/parcours'), wrap(
       h('div', { class: 'card' }, h('h2', null, m.title), h('p', { class: 'muted' }, m.desc || ''), m.ep ? h('div', { class: 'small' }, 'Prépare surtout : ' + m.ep) : null),
       h('div', { class: 'card mod' }, m.lessons.map((l, i) => {
@@ -264,6 +289,7 @@
   function lessonPage(mid, idx) {
     const m = findMod(mid); idx = +idx; const l = m && m.lessons[idx];
     if (!l) return dash();
+    setCourse(courseOf(m));
     const key = lkey(m, l); timedKey = key;
     const rec = P.lessons[key] = P.lessons[key] || { ex: [], g: false, done: false, first: Date.now() };
     rec.seen = (rec.seen || 0) + 1; save();
@@ -308,14 +334,14 @@
     const reuse = l.reuse ? oldLesson(l.reuse) : null;
     const prereq = (l.prereq || []).map(p => { const [a, b] = p.split('/'); const pm = findMod(a); const pl = pm && pm.lessons.find(z => z.id === b); return pl ? h('a', { class: 'cchip', href: `#/cap/l/${a}/${pm.lessons.indexOf(pl)}` }, pl.title) : null; });
     const prev = idx > 0 ? `#/cap/l/${m.id}/${idx - 1}` : null;
-    const mi = CAP.mods.indexOf(m), nm = CAP.mods[mi + 1];
+    const cm = cmods(), mi = cm.indexOf(m), nm = cm[mi + 1];
     const next = idx < m.lessons.length - 1 ? `#/cap/l/${m.id}/${idx + 1}` : nm ? `#/cap/l/${nm.id}/0` : '#/cap';
     const page = wrap(
       h('div', { class: 'muted small', style: 'margin:4px 0 6px' }, `Module ${m.num} · ${m.title} · leçon ${idx + 1}/${m.lessons.length} · ${l.dur || 15} min`),
       h('div', { class: 'lhead' }, lvChip(level(m, l)), compChips(l.comp)),
       h('div', { class: 'card obj' }, h('b', null, '🎯 Objectif : '), l.obj,
         prereq.length ? h('div', { class: 'small', style: 'margin-top:6px' }, 'Prérequis : ', ...prereq) : null,
-        reuse ? h('div', { class: 'small', style: 'margin-top:6px' }, '♻️ Déjà abordé dans ', h('a', { href: `#/l/${reuse.m.id}/${reuse.i}` }, `Électricité ${reuse.m.num} · ${reuse.l.title}`)) : null),
+        reuse ? h('div', { class: 'small', style: 'margin-top:6px' }, '♻️ Déjà abordé dans ', h('a', { href: reuse.cap ? `#/cap/l/${reuse.m.id}/${reuse.i}` : `#/l/${reuse.m.id}/${reuse.i}` }, `${reuse.cap ? CAP.courses[courseOf(reuse.m)].title : reuse.m.track === 'plomb' ? 'Plomberie' : 'Électricité'} ${reuse.m.num} · ${reuse.l.title}`)) : null),
       l.intro ? sec('1. Découverte', h('p', { class: 'intro', html: l.intro })) : null,
       scfg ? sec('2. Observe et manipule', stageBar(stageEl, mount), stageEl) : null,
       steps.length ? sec('3. Explication pas à pas', stepBox, h('div', { class: 'row' }, moreBtn, allBtn)) : null,
@@ -378,8 +404,8 @@
 
   function revPage(mode, arg) {
     if (!mode) {
-      const due = dueKeys().length, errs = Object.keys(P.srs).filter(k => P.srs[k].ko && P.srs[k].box < 2 && byKey(k)).length;
-      return [top('Révisions CAP', '#/cap'), wrap(
+      const due = dueKeys().length, errs = Object.keys(P.srs).filter(k => P.srs[k].ko && P.srs[k].box < 2 && keyHere(k)).length;
+      return [top('Révisions', '#/cap'), wrap(
         h('a', { class: 'card tile big', href: '#/cap/rev/jour' }, h('b', null, `🔁 Révision du jour (${due})`), h('span', { class: 'muted small' }, 'Les questions arrivées à échéance : 1, 3, 7, 14, 30 jours selon tes résultats.')),
         h('a', { class: 'card tile big', href: '#/cap/rev/erreurs' }, h('b', null, `❗ Mes points faibles (${errs})`), h('span', { class: 'muted small' }, 'Uniquement ce que tu as raté récemment.')),
         h('a', { class: 'card tile big', href: '#/cap/rev/hebdo' }, h('b', null, '📅 Révision de la semaine'), h('span', { class: 'muted small' }, '20 questions mélangées sur tout ce que tu as étudié.')),
@@ -387,8 +413,8 @@
     }
     let keys = [];
     if (mode === 'jour') keys = dueKeys().sort((a, b) => P.srs[a].box - P.srs[b].box).slice(0, 20);
-    if (mode === 'erreurs') keys = shuffle(Object.keys(P.srs).filter(k => P.srs[k].ko && P.srs[k].box < 2 && byKey(k))).slice(0, 15);
-    if (mode === 'hebdo') keys = shuffle(Object.keys(P.srs).filter(k => byKey(k))).slice(0, 20);
+    if (mode === 'erreurs') keys = shuffle(Object.keys(P.srs).filter(k => P.srs[k].ko && P.srs[k].box < 2 && keyHere(k))).slice(0, 15);
+    if (mode === 'hebdo') keys = shuffle(Object.keys(P.srs).filter(k => keyHere(k))).slice(0, 20);
     if (mode === 'mod') { const m = findMod(arg); if (m) keys = shuffle(m.lessons.flatMap(l => itemKeys(m, l).filter(k => !k.startsWith('card'))).concat((CAP.bank[m.id] || []).map((_, i) => `bank/${m.id}/${i}`))).slice(0, 12); }
     if (mode === 'banque') { keys = shuffle((CAP.bank[arg] || []).map((_, i) => `bank/${arg}/${i}`)).slice(0, 15); }
     const items = keys.map(itemOf).filter(Boolean);
@@ -398,7 +424,7 @@
 
   function cardsPage(mid, lid) {
     let list = [];
-    CAP.mods.forEach(m => { if (mid && m.id !== mid) return; m.lessons.forEach(l => { if (lid && l.id !== lid) return; if (!mid && level(m, l) === 0) return; (l.cards || []).forEach((c, i) => list.push({ key: `card/${m.id}/${l.id}/${i}`, card: c })); }); });
+    CAP.mods.forEach(m => { if (mid ? m.id !== mid : !mine(m)) return; m.lessons.forEach(l => { if (lid && l.id !== lid) return; if (!mid && level(m, l) === 0) return; (l.cards || []).forEach((c, i) => list.push({ key: `card/${m.id}/${l.id}/${i}`, card: c })); }); });
     if (!list.length) return [top('Flashcards', '#/cap'), wrap(h('div', { class: 'card' }, h('h2', null, 'Pas encore de cartes'), h('p', { class: 'muted' }, 'Les cartes des leçons que tu as ouvertes apparaîtront ici.')))];
     list = shuffle(list).slice(0, 20);
     return quiz('Flashcards', mid ? '#/cap/m/' + mid : '#/cap', list, res => endCard(res, mid ? '#/cap/m/' + mid : '#/cap', 'Les cartes « à revoir » reviendront dès demain.'));
@@ -414,7 +440,7 @@
   }
 
   function compPage(c) {
-    const R = CAP.comp;
+    const R = compOf();
     if (c && R[c]) {
       const st = compStats(c), C = R[c];
       return [top(c + ' · ' + C.ep, '#/cap/comp'), wrap(
@@ -424,25 +450,26 @@
         h('div', { class: 'card mod' }, st.ls.map(({ m, l, i }) => h('a', { class: 'les', href: `#/cap/l/${m.id}/${i}` }, h('span', { class: 't' }, `${m.num} · ${l.title} `, lvChip(level(m, l)))))))];
     }
     return [top('Compétences', '#/cap'), wrap(
-      h('p', { class: 'muted' }, 'Les 9 compétences du CAP Électricien (référentiel officiel). La barre suit ta progression dans les leçons liées.'),
+      h('p', { class: 'muted' }, (course().compIntro || 'Compétences du référentiel officiel.') + ' La barre suit ta progression dans les leçons liées.'),
       Object.keys(R).map(k => { const st = compStats(k); return h('a', { class: 'card tile big', href: '#/cap/comp/' + k, 'data-comp': k }, h('b', null, `${k} — ${R[k].title}`), h('span', { class: 'muted small' }, `${R[k].ep} · ${st.n} leçons · ${Math.round(st.pct * 100)} %`), bar(st.pct)); }))];
   }
 
   function examsPage() {
     return [top('Examens blancs', '#/cap'), wrap(
       h('p', { class: 'muted' }, 'Entraînement théorique et cas pratiques simulés. Ce ne sont pas des sujets officiels : les annales officielles sont référencées dans la documentation.'),
-      CAP.exams.map(e => { const r = (P.exams[e.id] || []); const best = r.length ? Math.max(...r.map(x => x.s)) : null;
+      CAP.exams.filter(mine).map(e => { const r = (P.exams[e.id] || []); const best = r.length ? Math.max(...r.map(x => x.s)) : null;
         return h('a', { class: 'card tile big', href: '#/cap/exam/' + e.id, 'data-exam': e.id }, h('b', null, e.title), h('span', { class: 'muted small' }, `${e.desc} · ${e.n || 20} questions${best !== null ? ` · meilleur : ${best}/${e.n || 20}` : ''}`)); }))];
   }
   function examRun(id) {
     const e = CAP.exams.find(x => x.id === id); if (!e) return examsPage();
+    setCourse(e.course || 'elec');
     let items = [];
     const n = e.n || 20;
     (e.fixed || []).forEach((ex, i) => items.push({ key: `exam/${e.id}/${i}`, ex, mod: e.ep || 'cas', comp: ex.comp || [] }));
     (e.cases || []).forEach(cid => { const c = CAP.cases.find(x => x.id === cid); if (c) items.push({ key: `case/${c.id}`, ex: c, mod: 'Cas pratique', comp: c.comp || [] }); });
     const pool = [];
-    CAP.mods.forEach(m => { if (e.mods && !e.mods.includes(m.id)) return; m.lessons.forEach(l => { if (e.comp && !(l.comp || []).some(c => e.comp.includes(c))) return; l.ex.forEach((ex, i) => { const t = tOf(ex); if (t !== 'action' && t !== 'libre') pool.push({ key: `cap/${m.id}/${l.id}/${i}`, ex, mod: 'Module ' + m.num, comp: l.comp || [] }); }); }); });
-    Object.keys(CAP.bank).forEach(mid => { if (e.mods && !e.mods.includes(mid)) return; CAP.bank[mid].forEach((ex, i) => { if (e.comp && !(ex.comp || []).some(c => e.comp.includes(c))) return; pool.push({ key: `bank/${mid}/${i}`, ex, mod: 'Module ' + mid.slice(3), comp: ex.comp || [] }); }); });
+    cmods().forEach(m => { if (e.mods && !e.mods.includes(m.id)) return; m.lessons.forEach(l => { if (e.comp && !(l.comp || []).some(c => e.comp.includes(c))) return; l.ex.forEach((ex, i) => { const t = tOf(ex); if (t !== 'action' && t !== 'libre') pool.push({ key: `cap/${m.id}/${l.id}/${i}`, ex, mod: 'Module ' + m.num, comp: l.comp || [] }); }); }); });
+    Object.keys(CAP.bank).forEach(mid => { if (!mine(findMod(mid)) || !findMod(mid) || (e.mods && !e.mods.includes(mid))) return; CAP.bank[mid].forEach((ex, i) => { if (e.comp && !(ex.comp || []).some(c => e.comp.includes(c))) return; pool.push({ key: `bank/${mid}/${i}`, ex, mod: 'Module ' + findMod(mid).num, comp: ex.comp || [] }); }); });
     items = items.concat(shuffle(pool).slice(0, Math.max(0, n - items.length))).slice(0, n);
     items = items.map(x => Object.assign(x, { tag: x.mod }));
     return quiz(e.title, '#/cap/exams', items, res => {
@@ -463,9 +490,9 @@
   }
 
   function errPage() {
-    const list = P.errors.filter(e => byKey(e.key)).slice(0, 80);
+    const list = P.errors.filter(e => keyHere(e.key)).slice(0, 80);
     const counts = {}; P.errors.forEach(e => counts[e.key] = (counts[e.key] || 0) + 1);
-    const top5 = Object.keys(counts).filter(k => byKey(k)).sort((a, b) => counts[b] - counts[a]).slice(0, 8);
+    const top5 = Object.keys(counts).filter(k => keyHere(k)).sort((a, b) => counts[b] - counts[a]).slice(0, 8);
     return [top('Mes erreurs', '#/cap'), wrap(
       top5.length ? h('div', { class: 'card' }, h('h3', null, 'Erreurs les plus fréquentes'), h('ol', null, top5.map(k => { const b = byKey(k); const q = b.card ? b.card[0] : (realEx(b.ex) || {}).q || b.ex.q || k; return h('li', null, `${q} (${counts[k]}×) `, b.m ? h('a', { href: `#/cap/l/${b.m.id}/${b.m.lessons.indexOf(b.l)}` }, '→ leçon') : null); }))) : null,
       h('div', { class: 'card' }, h('h3', null, 'Historique'), list.length ? h('ul', { class: 'hist' }, list.map(e => h('li', null, h('span', { class: 'muted small' }, new Date(e.d).toLocaleDateString('fr-FR') + ' · '), e.q))) : h('p', { class: 'muted' }, 'Aucune erreur enregistrée pour l’instant.')),
@@ -473,7 +500,7 @@
   }
 
   function gloPage(term) {
-    const list = CAP.glo.slice().sort((a, b) => a[0].localeCompare(b[0], 'fr'));
+    const list = CAP.glo.filter(mine).sort((a, b) => a[0].localeCompare(b[0], 'fr'));
     const inp = h('input', { type: 'search', class: 'search', placeholder: `Filtrer ${list.length} termes…`, 'aria-label': 'Filtrer le glossaire', value: term ? decodeURIComponent(term) : '' });
     const box = h('dl', { class: 'glo' });
     const draw = () => { const q = norm(inp.value); box.innerHTML = ''; list.filter(g => !q || norm(g[0] + ' ' + g[1]).includes(q)).forEach(g => box.append(h('dt', null, g[0]), h('dd', { html: g[1] }))); };
@@ -489,7 +516,7 @@
       const q = norm(inp.value).trim(); out.innerHTML = '';
       if (q.length < 2) return;
       const res = [];
-      CAP.mods.forEach(m => m.lessons.forEach((l, i) => { const t = norm([l.title, l.obj, l.intro, (l.steps || []).join(' '), (l.memo || []).join(' '), l.retenir].join(' ')); if (t.includes(q)) res.push([norm(l.title).includes(q) ? 0 : 1, '📘', `${m.num} · ${l.title}`, `#/cap/l/${m.id}/${i}`]); }));
+      CAP.mods.forEach(m => m.lessons.forEach((l, i) => { const t = norm([l.title, l.obj, l.intro, (l.steps || []).join(' '), (l.memo || []).join(' '), l.retenir].join(' ')); if (t.includes(q)) res.push([norm(l.title).includes(q) ? 0 : 1, (CAP.courses[courseOf(m)] || {}).icon || '📘', `${m.num} · ${l.title}`, `#/cap/l/${m.id}/${i}`]); }));
       (CC.modules || []).forEach(m => m.lessons.forEach((l, i) => { if (norm(l.title + ' ' + l.text.join(' ')).includes(q)) res.push([2, m.track === 'plomb' ? '💧' : '⚡', `${m.num} · ${l.title}`, `#/l/${m.id}/${i}`]); }));
       CAP.glo.forEach(g => { if (norm(g[0] + ' ' + g[1]).includes(q)) res.push([norm(g[0]).includes(q) ? 0 : 3, '📖', g[0], '#/cap/glo/' + encodeURIComponent(g[0])]); });
       CAP.cat.forEach(c => { if (norm(c.name + ' ' + c.fn + ' ' + (c.tags || '')).includes(q)) res.push([1, '📦', c.name, '#/cap/cat/' + c.id]); });
@@ -504,7 +531,7 @@
 
   function docsPage() {
     const groups = {};
-    Object.keys(CAP.src).forEach(id => { const s = CAP.src[id]; (groups[s.cat || 'Autres'] = groups[s.cat || 'Autres'] || []).push(s); });
+    Object.keys(CAP.src).filter(id => mine(CAP.src[id])).forEach(id => { const s = CAP.src[id]; (groups[s.cat || 'Autres'] = groups[s.cat || 'Autres'] || []).push(s); });
     return [top('Documentation', '#/cap'), wrap(
       h('p', { class: 'muted' }, 'Base documentaire : chaque leçon renvoie à ses sources. « Permanent » = connaissance scientifique stable ; « Réglementaire » = peut évoluer, à revérifier.'),
       Object.keys(groups).map(g => h('div', { class: 'card' }, h('h3', null, g), h('ul', { class: 'src' }, groups[g].map(s => h('li', null,
@@ -513,13 +540,13 @@
   }
 
   function coveragePage() {
-    const R = CAP.comp, all = allLessons();
+    const R = compOf(), all = allLessons();
     const rows = Object.keys(R).map(c => {
       const ls = all.filter(x => (x.l.comp || []).includes(c));
       const anim = ls.filter(x => sceneOf(x.l)).length, ex = ls.reduce((n, x) => n + x.l.ex.length + (x.l.guided ? 1 : 0), 0);
       return h('tr', null, h('td', null, h('a', { href: '#/cap/comp/' + c }, c)), h('td', null, String(ls.length)), h('td', null, String(anim)), h('td', null, String(ex)), h('td', null, R[c].ep));
     });
-    const kn = (CAP.knowledge || []).map(k => {
+    const kn = (course().knowledge || []).map(k => {
       const ls = all.filter(x => (x.l.know || []).includes(k.id));
       return h('tr', null, h('td', null, k.title), h('td', { class: ls.length ? '' : 'ko' }, String(ls.length)), h('td', { class: 'small' }, ls.slice(0, 4).map(x => x.m.num + ' ' + x.l.title).join(' · ') + (ls.length > 4 ? '…' : '')));
     });
@@ -561,7 +588,7 @@
   function labsPage() {
     return [top('Laboratoires', '#/cap'), wrap(
       h('p', { class: 'muted' }, 'Manipule librement, sans exercice imposé. Tout est simulé : aucun geste à reproduire sur une vraie installation.'),
-      CAP.labs.map(lb => h('a', { class: 'card tile big', href: '#/cap/lab/' + lb.id, 'data-lab': lb.id }, h('b', null, lb.icon + ' ' + lb.title), h('span', { class: 'muted small' }, lb.desc + ` · ${lb.sims.length} simulateurs`))))];
+      CAP.labs.filter(mine).map(lb => h('a', { class: 'card tile big', href: '#/cap/lab/' + lb.id, 'data-lab': lb.id }, h('b', null, lb.icon + ' ' + lb.title), h('span', { class: 'muted small' }, lb.desc + ` · ${lb.sims.length} simulateurs`))))];
   }
   function labPage(id) {
     const lb = CAP.labs.find(x => x.id === id); if (!lb) return labsPage();
@@ -587,7 +614,7 @@
   function catPage(id) {
     if (id) {
       const c = CAP.cat.find(x => x.id === id); if (!c) return catPage();
-      const quizEx = { t: 'qcm', q: 'Reconnais ce matériel : quel est son nom ?', svg: c.svg, vb: c.vb || '0 0 200 120', choices: shuffle([c.name].concat(shuffle(CAP.cat.filter(x => x.id !== c.id && x.family === c.family).concat(CAP.cat.filter(x => x.id !== c.id))).map(x => x.name).filter((v, i, a) => a.indexOf(v) === i && v !== c.name).slice(0, 3))), why: c.fn };
+      const quizEx = { t: 'qcm', q: 'Reconnais ce matériel : quel est son nom ?', svg: c.svg, vb: c.vb || '0 0 200 120', choices: shuffle([c.name].concat(shuffle(CAP.cat.filter(x => x.id !== c.id && x.family === c.family).concat(CAP.cat.filter(x => x.id !== c.id && x.course === c.course))).map(x => x.name).filter((v, i, a) => a.indexOf(v) === i && v !== c.name).slice(0, 3))), why: c.fn };
       quizEx.answer = quizEx.choices.indexOf(c.name);
       return [top(c.name, '#/cap/cat'), wrap(
         h('div', { class: 'card catfig', html: `<svg viewBox="${c.vb || '0 0 200 120'}" role="img" aria-label="${c.name}">${c.svg}</svg>` }),
@@ -598,42 +625,50 @@
           c.lesson ? h('a', { class: 'btn sec', href: c.lesson }, '📘 Voir la leçon') : null),
         h('h3', null, 'Exercice de reconnaissance'), CC.exercise(quizEx, { idx: 0 }))];
     }
-    const fams = {}; CAP.cat.forEach(c => (fams[c.family] = fams[c.family] || []).push(c));
+    const fams = {}; CAP.cat.filter(mine).forEach(c => (fams[c.family] = fams[c.family] || []).push(c));
     return [top('Catalogue du matériel', '#/cap'), wrap(
       h('a', { class: 'btn sec', href: '#/cap/catquiz' }, '🎯 Quiz de reconnaissance (10 pièces)'),
       Object.keys(fams).map(f => h('div', null, h('h3', { class: 'famh' }, f), h('div', { class: 'catgrid' }, fams[f].map(c => h('a', { class: 'catitem', href: '#/cap/cat/' + c.id, 'data-cat': c.id, html: `<svg viewBox="${c.vb || '0 0 200 120'}" aria-hidden="true">${c.svg}</svg><span>${c.name}</span>` }))))))];
   }
   function catQuiz() {
-    const items = shuffle(CAP.cat).slice(0, 10).map(c => {
-      const ch = shuffle([c.name].concat(shuffle(CAP.cat.filter(x => x.name !== c.name)).map(x => x.name).slice(0, 3)));
+    const items = shuffle(CAP.cat.filter(mine)).slice(0, 10).map(c => {
+      const ch = shuffle([c.name].concat(shuffle(CAP.cat.filter(x => mine(x) && x.name !== c.name)).map(x => x.name).slice(0, 3)));
       return { ex: { t: 'qcm', q: 'Quel est ce matériel ?', svg: c.svg, vb: c.vb || '0 0 200 120', choices: ch, answer: ch.indexOf(c.name), why: c.name + ' : ' + c.fn.replace(/<[^>]+>/g, '') } };
     });
     return quiz('Reconnaissance du matériel', '#/cap/cat', items, res => endCard(res, '#/cap/cat', 'Refais le quiz : les pièces changent à chaque fois.'));
   }
 
   /* Maison virtuelle et diagnostic : scènes dédiées (voir scenes-cap). */
-  function housePage() { const st = h('div', { class: 'stage', id: 'stage' }); setTimeout(() => mountScene(st, { type: 'house' }, null), 0); return [top('Maison virtuelle', '#/cap'), wrap(h('p', { class: 'muted' }, 'Touche une pièce, puis un équipement : son rôle, son circuit au tableau, la règle à connaître.'), st)]; }
+  function housePage() { const st = h('div', { class: 'stage', id: 'stage' }); setTimeout(() => mountScene(st, { type: course().house || 'house' }, null), 0); return [top('Maison virtuelle', '#/cap'), wrap(h('p', { class: 'muted' }, 'Touche une pièce, puis un équipement : ' + (cur === 'elec' ? 'son rôle, son circuit au tableau, la règle à connaître.' : 'son rôle, ses diamètres, la règle à connaître.')), st)]; }
   function diagPage(cid) {
     if (cid) { const c = CAP.cases.find(x => x.id === cid); if (!c) return diagPage(); const holder = capExercise(c, { idx: 0, onResult: ok => srs('case/' + c.id, ok) }); return [top('Diagnostic', '#/cap/diag'), wrap(holder)]; }
-    const diag = CAP.cases.filter(c => c.t === 'case');
+    const diag = CAP.cases.filter(c => c.t === 'case' && mine(c));
     return [top('Diagnostic de pannes', '#/cap'), wrap(h('p', { class: 'muted' }, 'Pannes fictives : lis le contexte, examine les indices, choisis tes hypothèses, puis la cause. La correction explique tout le raisonnement.'),
       h('div', { class: 'card mod' }, diag.map(c => h('a', { class: 'les', href: '#/cap/diag/' + c.id, 'data-case': c.id }, h('span', { class: 'chk' }, P.srs['case/' + c.id] && P.srs['case/' + c.id].ok ? '✓' : '🔧'), h('span', { class: 't' }, c.title, h('br'), h('span', { class: 'muted small' }, c.level || ''))))))];
   }
 
   /* Carte d'accès depuis l'accueil de l'application. */
+  function statsOf(c) { const save0 = cur; cur = c; const g = globalStats(); const n = cmods().length; cur = save0; return Object.assign(g, { mods: n }); }
   CC.capCard = function () {
-    const g = globalStats();
-    return h('div', { class: 'card' },
-      h('a', { class: 'track cap', href: '#/cap', 'data-track': 'cap', style: 'text-decoration:none;color:inherit' },
-        h('span', { class: 'ico' }, '🎓'),
-        h('span', { style: 'flex:1' }, h('h2', null, 'Formation CAP Électricien'), h('div', { class: 'muted' }, `${CAP.mods.length} modules, laboratoires, examens blancs · ${g.done}/${g.n} leçons`))),
-      bar(g.pct));
+    return h('div', null, Object.keys(CAP.courses).map(c => {
+      const C = CAP.courses[c], g = statsOf(c);
+      return h('div', { class: 'card' },
+        h('a', { class: 'track cap', href: '#/cap/c/' + c, 'data-track': 'cap-' + c, style: 'text-decoration:none;color:inherit' },
+          h('span', { class: 'ico' }, C.icon),
+          h('span', { style: 'flex:1' }, h('h2', null, C.title), h('div', { class: 'muted' }, `${g.mods} modules · ${g.done}/${g.n} leçons`))),
+        bar(g.pct));
+    }));
   };
+  function formationsPage() {
+    return [top('Formations', '#/'), wrap(Object.keys(CAP.courses).map(c => { const C = CAP.courses[c], g = statsOf(c); return h('a', { class: 'card tile big', href: '#/cap/c/' + c, 'data-course': c }, h('b', null, C.icon + ' ' + C.title), h('span', { class: 'muted small' }, (C.sub || '') + ` · ${g.mods} modules · ${g.done}/${g.n} leçons`), bar(g.pct)); }))];
+  }
 
   CC.capRender = function (parts) {
     timedKey = null;
     const [a, b, c] = parts;
     switch (a) {
+      case 'c': setCourse(b); return dash();
+      case 'formations': return formationsPage();
       case 'parcours': return parcours();
       case 'm': return modPage(b);
       case 'l': return lessonPage(b, c);

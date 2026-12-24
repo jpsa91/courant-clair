@@ -76,4 +76,5 @@
     'rte': { cat: 'Production et réseau', title: 'Le réseau de transport d’électricité (RTE)', author: 'RTE', date: 'en ligne', level: 'Grand public', kind: 'perm', url: 'https://www.rte-france.com/' },
     'enedis': { cat: 'Production et réseau', title: 'Le réseau de distribution (Enedis) et le compteur Linky', author: 'Enedis', date: 'en ligne', level: 'Grand public', kind: 'perm', url: 'https://www.enedis.fr/' }
   });
+  CAP.addCourse('elec', { house: 'house', title: 'Formation CAP Électricien', icon: '🎓', sub: 'Programme du CAP Électricien (RNCP38401)', comp: CAP.comp, knowledge: CAP.knowledge, compIntro: 'Les 9 compétences du CAP Électricien (référentiel officiel).', compSub: 'C1 à C9 du référentiel' });
 })();

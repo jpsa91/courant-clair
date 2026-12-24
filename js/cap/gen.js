@@ -68,4 +68,6 @@
     const ex = g(); ex.t = ex.t || 'calc'; ex.gen = name; return ex;
   };
   CC.genNames = Object.keys(G);
+  CC.addGen = o => { Object.assign(G, o); CC.genNames = Object.keys(G); };
+  CC.genTools = { pick, rnd, r2, F };
 })();

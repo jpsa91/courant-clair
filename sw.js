@@ -1,5 +1,5 @@
 /* Courant Clair — fonctionne hors connexion. Généré par tests/make-sw.js */
-const CACHE = 'courant-clair-fed8978dcc';
+const CACHE = 'courant-clair-bdf752eb39';
 const FILES = [
   "./",
   "index.html",
@@ -25,6 +25,8 @@ const FILES = [
   "js/cap/scenes-cap5.js",
   "js/cap/scenes-cap6.js",
   "js/cap/scenes-house.js",
+  "js/cap/scenes-plomb2.js",
+  "js/cap/dsl.js",
   "data/elec-m1.js",
   "data/elec-m2.js",
   "data/elec-m3.js",
@@ -66,7 +68,15 @@ const FILES = [
   "data/cap/banque1.js",
   "data/cap/banque2.js",
   "data/cap/labs.js",
-  "data/cap/glossaire.js"
+  "data/cap/glossaire.js",
+  "data/plomb/ref.js",
+  "data/plomb/p1.js",
+  "data/plomb/p2.js",
+  "data/plomb/p3.js",
+  "data/plomb/p4.js",
+  "data/plomb/catalogue.js",
+  "data/clim/clim.js",
+  "data/artisan/artisan.js"
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
